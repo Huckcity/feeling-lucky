@@ -17,6 +17,14 @@ if [[ $status == *'"setup"'* ]] && grep -qxE "YTMUSIC_AUTH|LASTFM_API_KEY" <<<"$
   sleep 0.5
   status=""
 fi
+# connect.py stored a new login after this server started: restart so it's used
+stamp="$HOME/.cache/feeling-lucky/login-updated"
+started="$(grep -oE '"started": [0-9]+' <<<"$status" | grep -oE '[0-9]+$' || true)"
+if [[ -n $started && -f $stamp ]] && (($(stat -c %Y "$stamp") > started)); then
+  pkill -f "$dir/app.py" || true
+  sleep 0.5
+  status=""
+fi
 
 if [[ -z $status ]]; then
   mkdir -p "$(dirname "$log")"

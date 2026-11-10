@@ -101,12 +101,18 @@
   // Back from YouTube Music restores this page exactly as it was left, mid-roll
   addEventListener("pageshow", e => { if (e.persisted) idle(); });
 
-  fetch("/api/status").then(r => r.json()).then(({ state, error, warning }) => {
-    if (state === "setup") idle(error, false);
-    else if (state === "error") idle(error);
-    else if (state === "loading") idle("Reading your library for the first time. Go will wait for it.");
-    else if (warning) idle(warning);
-  }).catch(() => idle("The Feeling Lucky server isn't running.", false));
+  function check() {
+    if (goButton.classList.contains("busy")) return;
+    fetch("/api/status").then(r => r.json()).then(({ state, error, warning }) => {
+      if (state === "setup") idle(error, false);
+      else if (state === "error") idle(error);
+      else if (state === "loading") idle("Reading your library for the first time. Go will wait for it.");
+      else idle(warning || "");
+    }).catch(() => idle("The Feeling Lucky server isn't running.", false));
+  }
+  check();
+  // the Chrome extension has just handed the server a fresh YouTube Music login
+  addEventListener("lucky-login", check);
 </script>
 </body>
 </html>

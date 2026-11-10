@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "I'm Feeling Lucky login",
+  "version": "1.0",
+  "description": "Hands your YouTube Music login to the I'm Feeling Lucky app on this computer (127.0.0.1:7461), so it can read your library.",
+  "permissions": ["cookies", "alarms"],
+  "host_permissions": ["https://*.youtube.com/*", "http://127.0.0.1:7461/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["http://127.0.0.1:7461/*"], "js": ["content.js"], "run_at": "document_start" }],
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}

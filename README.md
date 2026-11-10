@@ -19,6 +19,8 @@ uv sync
 sed "s|@DIR@|$PWD|g" feeling-lucky.desktop > ~/.local/share/applications/feeling-lucky.desktop
 ```
 
+Then load `extension/` in Chrome for the YouTube Music login (see below).
+
 Credentials come from environment variables: `LASTFM_API_KEY` and `LASTFM_USER`,
 and `YTMUSIC_AUTH` (plus `YTMUSIC_CLIENT_ID` and `YTMUSIC_CLIENT_SECRET` for OAuth).
 If a `secrets` command is on your PATH (`secrets list`, `secrets set NAME`,
@@ -52,19 +54,31 @@ with at least 3 scrobbles can seed a station. The key also switches suggestions 
 Last.fm's similar artists.
 
 **YouTube Music** (subscriptions, library, likes, history): read with
-[ytmusicapi](https://ytmusicapi.readthedocs.io) (unofficial) and set as `YTMUSIC_AUTH`. When this login expires, the last copy of your YouTube Music
-library stays in use and the Go page says so; reconnect whenever you want it fresh.
+[ytmusicapi](https://ytmusicapi.readthedocs.io) (unofficial), signed in as you. When the
+login expires, the last copy of your YouTube Music library stays in use and the Go page
+says so.
+
+The easy way is the small Chrome extension in `extension/`. It hands the cookies
+music.youtube.com uses to the app on 127.0.0.1:7461 whenever Google rotates them and
+whenever the Go page opens, so the login stays fresh as long as you're signed in to
+YouTube Music in Chrome. The app keeps them in memory only. To install it, open
+`chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick
+the `extension` folder. Then open music.youtube.com once, signed in, and open I'm
+Feeling Lucky. It uses Google account 0, the first one you signed in to in Chrome.
+
+Without the extension, copy the login from DevTools by hand:
 
 1. In Chrome, signed in, open music.youtube.com and DevTools → Network. Filter on
    `browse`, then click around the site until a POST to `…/youtubei/v1/browse` shows.
 2. Select it, open **Headers**, and copy everything under **Request Headers**
    (Firefox: right-click the request → Copy Value → Copy Request Headers).
 3. Run `uv run connect.py` here. It reads the clipboard, checks the login works and
-   stores it with `secrets set YTMUSIC_AUTH`. Then click I'm Feeling Lucky again.
-   Without a `secrets` store, run `uv run ytmusicapi browser` instead, paste the
-   headers, and set the JSON it writes as `YTMUSIC_AUTH`.
+   stores it with `secrets set YTMUSIC_AUTH`. Then click I'm Feeling Lucky again; the
+   launcher restarts the server to pick it up. Without a `secrets` store, run
+   `uv run ytmusicapi browser` instead, paste the headers, and set the JSON it writes
+   as `YTMUSIC_AUTH`.
 
-This login lasts until Google rotates the cookies, which can be within the hour.
+A copied login lasts until Google rotates the cookies, which can be within the hour.
 ytmusicapi has deprecated this browser-headers route in favour of OAuth. For a login that
 stays fresh, use OAuth:
 make a Google Cloud OAuth client of type "TVs and Limited Input devices" with the

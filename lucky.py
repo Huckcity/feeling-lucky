@@ -24,9 +24,11 @@ from urllib.parse import parse_qs, urlparse
 
 import requests
 from ytmusicapi import OAuthCredentials, YTMusic
+from ytmusicapi.helpers import initialize_headers
 
 CACHE = Path.home() / ".cache" / "feeling-lucky" / "library.json"
 CACHE_TTL = 24 * 3600
+LOGIN_STAMP = CACHE.parent / "login-updated"  # touched by connect.py
 LIBRARY_LIMIT = 10_000
 EDITS = re.compile(r"\b(slowed|sped[ -]up|speed[ -]up|nightcore|8d audio)\b", re.I)  # re-edits, not songs
 DEEZER = "https://api.deezer.com/"
@@ -40,8 +42,29 @@ SEED_PLAYS = 3  # scrobbles before an artist can seed a station, so one-off list
 SEARCHES = 8  # parallel YouTube Music lookups
 
 
+def browser_login(cookie: str) -> YTMusic:
+    """Your account from the cookies the Chrome extension sends (see extension/).
+
+    ytmusicapi signs each request itself from __Secure-3PAPISID, so the cookies plus a
+    placeholder authorization header are all a browser login needs.
+    """
+    if "__Secure-3PAPISID=" not in cookie:
+        raise ValueError("Those cookies aren't signed in to YouTube Music.")
+    headers = dict(initialize_headers()) | {
+        "cookie": cookie,
+        "authorization": "SAPISIDHASH 0_0",  # replaced on every request
+        "origin": "https://music.youtube.com",
+        "x-origin": "https://music.youtube.com",
+        "x-goog-authuser": "0",
+    }
+    return YTMusic(json.dumps(headers))
+
+
 def account_client() -> YTMusic | None:
-    """Your account, from the YTMUSIC_AUTH secret (browser headers or an OAuth token)."""
+    """Your account, from the YTMUSIC_AUTH secret (browser headers or an OAuth token).
+
+    The Chrome extension's login replaces this one as soon as it arrives.
+    """
     auth = os.environ.get("YTMUSIC_AUTH")
     if not auth:
         return None
@@ -195,7 +218,7 @@ class LibraryLoader:
         self.ready = threading.Event()
         self.refreshing = threading.Lock()
         if yt is None and self.lastfm_user is None:
-            self.error = "Not connected to YouTube Music or Last.fm yet. See the README."
+            self.error = "Not connected yet. Sign in at music.youtube.com in Chrome with the Feeling Lucky extension, or see the README."
             self.ready.set()
             return
         if CACHE.exists():
@@ -207,6 +230,18 @@ class LibraryLoader:
             self.ready.set()
         self.refresh_if_stale()
 
+    def use_login(self, yt: YTMusic) -> None:
+        """A fresh login from the extension. Rereads YouTube Music only if it was missing or expired."""
+        had_youtube = bool((self.data.get("youtube") or {})) and self.yt is not None and not self.warning
+        self.yt = yt
+        if had_youtube:
+            return
+        if self.library is None:
+            self.error = None
+            self.ready.clear()
+        if self.refreshing.acquire(blocking=False):
+            threading.Thread(target=self.refresh, daemon=True).start()
+
     def state(self) -> str:
         if self.yt is None and self.lastfm_user is None:
             return "setup"
@@ -216,6 +251,8 @@ class LibraryLoader:
 
     def refresh_if_stale(self) -> None:
         stale = time.time() - self.fetched_at > CACHE_TTL
+        # signed in, but the cache has no YouTube Music half (read before the login arrived)
+        stale = stale or bool(self.yt and not self.data.get("youtube") and not self.warning)
         if self.state() != "setup" and stale and self.refreshing.acquire(blocking=False):
             threading.Thread(target=self.refresh, daemon=True).start()
 
@@ -233,7 +270,7 @@ class LibraryLoader:
                 else:
                     as_of = (data.get("youtube") or {}).get("fetched_at")
                     kept = f"Using your library as of {time.strftime('%-d %b', time.localtime(as_of))}. " if as_of else ""
-                    self.warning = f"The YouTube Music login has expired. {kept}Run uv run connect.py to refresh it."
+                    self.warning = f"The YouTube Music login has expired. {kept}Open music.youtube.com in Chrome to sign in again."
             if self.lastfm_user:
                 try:
                     data["lastfm"] = fetch_lastfm(self.lastfm_user) | {"fetched_at": now}
